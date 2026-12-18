@@ -4284,7 +4284,7 @@ window.LAB_WORLD = (function () {
   }
 
   function objective() {
-    if (S.dev && !S.finished) return { t: '教師快速通關模式（成績不計）', s: '按 Shift+1~6 傳送；按 Esc 暫停後可用左側面板。' };
+    if (S.dev && !S.finished) return { t: '教師快速通關模式（成績不計）', s: '按數字鍵 1～6 傳送到各關；左側面板也可以直接點。' };
     if (S.finished) return { t: '任務完成！', s: '', zone: null };
     if (!S.brief) return { t: '和簡報室的老師分身對話', s: '走向發著藍光的老師分身 → 按 E', pts: ['TEACHER'] };
     if (S.doors.D3) return { t: '出口已開啟！走向出口門逃脫', s: '', door: 'D3' };
@@ -5081,7 +5081,8 @@ window.LAB_WORLD = (function () {
   window.addEventListener('keydown', (e) => {
     if (mode === 'title' || mode === 'result' || mode === 'help' || mode === 'teacher') return;
     const k = e.code;
-    if (S && S.dev && e.shiftKey && /^Digit[1-8]$/.test(k) && (mode === 'play' || mode === 'pause')) { e.preventDefault(); devTeleport(+k.slice(5) - 1); return; }
+    { const dm = /^(Digit|Numpad)([1-6])$/.exec(k);   // v28：快速通關傳送：數字鍵 1～6（有沒有按 Shift、上排或右邊數字鍵都可以；避免中文輸入法吃掉 Shift）
+      if (S && S.dev && dm && (mode === 'play' || mode === 'pause')) { e.preventDefault(); devTeleport(+dm[2] - 1); return; } }
     if (mode === 'play') {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(k)) e.preventDefault();
       keys[k] = true;
