@@ -4299,7 +4299,26 @@ window.LAB_WORLD = (function () {
 
   // ================= 音效 =================
   let actx = null, soundOn = true;
-  function audioInit() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { actx = null; } } if (actx && actx.state === 'suspended') { try { actx.resume(); } catch (e) { /* ignore */ } } startAmbience(); startMusic(); }
+  function audioInit() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { actx = null; } } if (actx && actx.state !== 'running') { try { actx.resume(); } catch (e) { /* ignore */ } } unlockAudio29(); startAmbience(); startMusic(); }
+  // v29：平板（iPad／iPhone）聲音解鎖：
+  // 1) 要在「觸控放開／點擊」當下 resume，並播一段無聲的聲音，iOS 才會真的開聲音；
+  // 2) iOS 的靜音模式會把網頁音效關掉 → 設成「播放」類型，並放一段循環的無聲音檔，讓音樂照常出聲
+  let sil29 = null;
+  function unlockAudio29() {
+    if (!actx) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* 舊版不支援 */ }
+    try { if (actx.state !== 'running') actx.resume(); const b = actx.createBuffer(1, 1, 22050), src = actx.createBufferSource(); src.buffer = b; src.connect(actx.destination); src.start(0); } catch (e) { /* ignore */ }
+    try {
+      if (!sil29) {
+        const n = 4000, buf = new ArrayBuffer(44 + n), v = new DataView(buf), w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+        w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+        v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+        for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);   // 8 位元的「無聲」
+        sil29 = new Audio(URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }))); sil29.loop = true; sil29.setAttribute('playsinline', ''); sil29.preload = 'auto';
+      }
+      if (sil29.paused) { const p = sil29.play(); if (p && p.catch) p.catch(() => {}); }
+    } catch (e) { /* ignore */ }
+  }
   function beep(seq, type, vol) {
     if (!soundOn || !actx) return;
     try {
@@ -5300,7 +5319,9 @@ window.LAB_WORLD = (function () {
   function boot() {
     W.init(cv());
     S = newState(); bindUI(); setTimeout(flush13, 3000);
-    { const kick = () => { audioInit(); window.removeEventListener('pointerdown', kick, true); window.removeEventListener('keydown', kick, true); }; window.addEventListener('pointerdown', kick, true); window.addEventListener('keydown', kick, true); }   // v13j：首頁第一次點擊或按鍵就開始播首頁配樂（瀏覽器規定要先有互動才能出聲）   // v13g：補傳之前沒送出的成績
+    { const kick = () => { audioInit(); if (actx && actx.state === 'running' && sil29 && !sil29.paused) ['pointerdown', 'touchend', 'click', 'keydown'].forEach(ev => window.removeEventListener(ev, kick, true)); };   // v29：平板要在觸控放開或點擊時解鎖聲音，解鎖成功前每次點擊都再試
+      ['pointerdown', 'touchend', 'click', 'keydown'].forEach(ev => window.addEventListener(ev, kick, true));
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && actx && actx.state !== 'running') { try { actx.resume(); } catch (e) { /* ignore */ } } }); }
     if (/lite/.test(location.hash)) setQuality('low');
     Object.keys(W.doors).forEach(k => W.setDoor(k, false, true));
     syncWorld(false); refreshHUD(); setMode('title');
